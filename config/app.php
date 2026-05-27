@@ -122,5 +122,6 @@ return [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
-
+'auth_login'    => env('AUTH_LOGIN'),
+    'auth_password' => env('AUTH_PASSWORD'),
 ];

@@ -16,8 +16,8 @@ class AuthController extends Controller
         $login    = $request->input('login');
         $password = $request->input('password');
 
-        if ($login    === env('AUTH_LOGIN') &&
-            $password === env('AUTH_PASSWORD')) {
+        if ($login    === config('app.auth_login') &&
+            $password === config('app.auth_password')) {
             session(['authenticated' => true]);
             return redirect('/');
         }

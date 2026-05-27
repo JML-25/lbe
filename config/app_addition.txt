@@ -1,0 +1,8 @@
+    /*
+    |--------------------------------------------------------------------------
+    | Authentification lbe
+    |--------------------------------------------------------------------------
+    | Identifiants définis dans le fichier .env
+    */
+    'auth_login'    => env('AUTH_LOGIN'),
+    'auth_password' => env('AUTH_PASSWORD'),
