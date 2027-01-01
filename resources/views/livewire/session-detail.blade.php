@@ -1,6 +1,12 @@
 <div>
     <h1 class="page-title">{{ $session->name }}</h1>
 
+    @if ($session->cards->isNotEmpty())
+        <div class="button-row">
+            <a href="{{ route('cards.review', ['session' => $session->id]) }}" class="btn btn-primary">Réviser cette session</a>
+        </div>
+    @endif
+
     @if (session('success')) <div class="alert alert-success">{{ session('success') }}</div> @endif
 
     {{-- ---- Informations ------------------------------------ --}}

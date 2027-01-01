@@ -1,15 +1,40 @@
 <div>
 
     @if (!$reviewing)
+        <div class="button-row">
+            <button wire:click="setMode('session')" class="btn {{ $mode === 'session' ? 'btn-primary' : 'btn-secondary' }}">Une session</button>
+            <button wire:click="setMode('free')" class="btn {{ $mode === 'free' ? 'btn-primary' : 'btn-secondary' }}">Tirage libre</button>
+        </div>
+
+        @if (session('reviewInfo'))
+            <div class="alert alert-info">{{ session('reviewInfo') }}</div>
+        @endif
+    @endif
+
+    @if (!$reviewing && $mode === 'session')
+        {{-- ===================================================
+             Choix d'une session
+             ================================================== --}}
+        <div class="filter-panel">@include('partials.session-search')</div>
+
+        <div class="session-picker">
+            @forelse ($sessions as $s)
+                <button wire:key="p{{ $s->id }}" wire:click="startSession({{ $s->id }})" class="session-choice">
+                    <strong>{{ $s->name }}</strong>
+                    <span>{{ $s->created_at->format('d/m/Y') }} · {{ $s->cards->count() }} fiche(s) · {{ $s->languageSummary() }} · {{ $statuses[$s->status] ?? $s->status }}</span>
+                </button>
+            @empty
+                <p class="form-hint">Aucune session à réviser. <a href="{{ route('sessions.index') }}">Créer une session</a></p>
+            @endforelse
+        </div>
+        @include('partials.session-more')
+
+    @elseif (!$reviewing)
         {{-- ===================================================
              ÉTAPE 1 : configuration de la session de révision
              ================================================== --}}
         <div class="review-setup">
-            <h2>Configurer la session de révision</h2>
-
-            @if (session('reviewInfo'))
-                <div class="alert alert-info">{{ session('reviewInfo') }}</div>
-            @endif
+            <h2>Tirage libre</h2>
 
             {{-- Langue (obligatoire) --}}
             <div class="form-group">
@@ -36,12 +61,12 @@
                 <div class="form-group">
                     <label for="revPFrom">Période — de</label>
                     <input id="revPFrom" type="text" wire:model="filterPeriodFrom"
-                           class="form-control" placeholder="ex : 2023">
+                           class="form-control" placeholder="AAMM, ex : 2604">
                 </div>
                 <div class="form-group">
                     <label for="revPTo">Période — à</label>
                     <input id="revPTo" type="text" wire:model="filterPeriodTo"
-                           class="form-control" placeholder="ex : 2024">
+                           class="form-control" placeholder="AAMM, ex : 2609">
                 </div>
             </div>
 
@@ -72,7 +97,7 @@
 
             {{-- Barre de progression --}}
             <div class="review-progress">
-                <span class="progress-info">Fiche {{ $currentNum }} / {{ $totalCards }}</span>
+                <span class="progress-info">@if ($sessionName)<strong>{{ $sessionName }}</strong> · @endif Fiche {{ $currentNum }} / {{ $totalCards }}</span>
                 <div class="progress-bar-outer">
                     <div class="progress-bar-inner"
                          style="width: {{ $totalCards > 0 ? round(($currentNum / $totalCards) * 100) : 0 }}%">
@@ -83,16 +108,16 @@
 
             {{-- Méta-info fiche --}}
             <p style="text-align:center;font-size:0.82rem;color:var(--color-text-muted);margin-bottom:0.5rem;">
-                <strong>{{ ucfirst($card->language) }}</strong>
-                &nbsp;·&nbsp; Réf : {{ $card->reference }}
-                &nbsp;·&nbsp; Période : {{ $card->period }}
+                <strong>{{ $languages[$card->language] ?? $card->language }}</strong>
+                &nbsp;·&nbsp; Réf : {{ $card->reference === \App\Models\Card::NONE ? '—' : $card->reference }}
+                &nbsp;·&nbsp; Période : {{ $card->period === \App\Models\Card::NONE ? '—' : $card->period }}
             </p>
 
             {{-- Flashcard cliquable --}}
             <div class="flashcard" wire:click="flip">
                 <div class="flashcard-inner {{ $flipped ? 'flipped' : '' }}">
                     <span class="flashcard-label">
-                        {{ $flipped ? ucfirst($card->language) : 'Français' }}
+                        {{ $flipped ? ($languages[$card->language] ?? $card->language) : 'Français' }}
                     </span>
                     <span class="flashcard-text">
                         {{ $flipped ? $card->translation : $card->french }}

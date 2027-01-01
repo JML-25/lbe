@@ -52,17 +52,7 @@
 
     {{-- ---- Recherche --------------------------------------- --}}
     <div class="filter-panel">
-        <div class="form-group">
-            <label for="sMonth">Mois</label>
-            <select id="sMonth" wire:model.live="searchMonth" class="form-control">
-                <option value="">Tous</option>
-                @foreach ($months as $value => $label) <option value="{{ $value }}">{{ $label }}</option> @endforeach
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="sName">Nom</label>
-            <input id="sName" type="text" wire:model.live.debounce.400ms="searchName" class="form-control" placeholder="Une partie du nom">
-        </div>
+        @include('partials.session-search')
         <div class="form-group">
             <label for="sStatus">Statut</label>
             <select id="sStatus" wire:model.live="searchStatus" class="form-control">
@@ -85,6 +75,9 @@
                         <td>{{ $s->cards->count() }}</td>
                         <td>{{ $statuses[$s->status] ?? $s->status }}</td>
                         <td class="td-actions">
+                            @if ($s->cards->isNotEmpty())
+                                <a href="{{ route('cards.review', ['session' => $s->id]) }}" class="btn btn-primary btn-sm">Réviser</a>
+                            @endif
                             <a href="{{ route('sessions.show', $s) }}" class="btn btn-secondary btn-sm">Ouvrir</a>
                             <button wire:click="askDelete({{ $s->id }})" class="btn btn-danger btn-sm">Suppr.</button>
                         </td>
@@ -96,9 +89,5 @@
         </table>
     </div>
 
-    @if ($total > $sessions->count())
-        <div class="button-row" style="justify-content:center;margin-top:1rem;">
-            <button wire:click="showMore" class="btn btn-secondary">Afficher plus ({{ $sessions->count() }} sur {{ $total }})</button>
-        </div>
-    @endif
+    @include('partials.session-more')
 </div>

@@ -12,9 +12,9 @@
     <div class="form-group">
         <label for="fRef">Référence</label>
         <input id="fRef" type="text" wire:model.live.debounce.400ms="filterReference" maxlength="60" list="refList"
-               class="form-control" placeholder="Toutes — ex : Lektion*" autocomplete="off">
+               class="form-control" placeholder="Toutes — ex : jml*" autocomplete="off">
         <datalist id="refList">@foreach ($references as $ref)<option value="{{ $ref }}"></option>@endforeach</datalist>
-        <small class="form-hint">Lektion* : tout ce qui commence par Lektion</small>
+        <small class="form-hint">jml* : tout ce qui commence par jml, majuscules ou non</small>
     </div>
     <div class="form-group">
         <label for="fFrom">Période, de</label>

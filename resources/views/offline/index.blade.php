@@ -192,19 +192,36 @@
             .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.8rem; }
             main { padding: 1rem 1rem 4rem; }
         }
+
+        /* ── Sessions ────────────────────────────────────────────── */
+        .btn.active { background: var(--primary); color: white; }
+        .session-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 0.5rem; margin: 0.6rem 0; }
+        .session-choice {
+            text-align: left; font-family: inherit; cursor: pointer; background: white;
+            border: 1px solid var(--border); border-radius: var(--radius); padding: 0.65rem 0.85rem;
+        }
+        .session-choice:hover, .session-choice:focus-visible { background: var(--primary-light); border-color: var(--primary); }
+        .session-choice strong { display: block; color: var(--primary); font-size: 1rem; }
+        .session-choice span { font-size: 0.8rem; color: var(--text-muted); }
+        @media (max-width: 560px) {
+            header { padding: 0 0.7rem; gap: 0.4rem; }
+            .header-brand span, #statusText { display: none; }
+            .status-pill { padding: 0.45rem; }
+        }
+        .session-current { font-size: 1rem; margin-right: auto; }
     </style>
 </head>
 <body>
 
 <header>
-    <span class="header-brand">📚 LBE — Révision offline</span>
+    <span class="header-brand">📚 LBE<span> — Révision offline</span></span>
     <div class="header-right">
         <div class="status-pill">
             <div class="status-dot" id="statusDot"></div>
             <span id="statusText">…</span>
         </div>
         <button class="btn btn-white btn-sm" id="btnSync" onclick="syncFromServer()">↻ Sync</button>
-        <a href="{{ url('/') }}" class="btn btn-ghost btn-sm">← Retour</a>
+        <a href="{{ url('/') }}" class="btn btn-ghost btn-sm" id="btnBack">← Retour</a>
     </div>
 </header>
 
@@ -225,8 +242,23 @@
 
 <div id="screen-main" style="display:none">
     <div class="controls">
-        <div class="controls-label">Filtres</div>
         <div class="controls-row">
+            <button class="btn btn-secondary btn-sm" id="modeSession" onclick="setMode('session')">Une session</button>
+            <button class="btn btn-secondary btn-sm" id="modeFree" onclick="setMode('free')">Tirage libre</button>
+        </div>
+        <div class="controls-row" id="currentSession" style="display:none">
+            <span class="session-current" id="currentSessionName"></span>
+            <button class="btn btn-secondary btn-sm" onclick="setMode('session')">Changer de session</button>
+        </div>
+        <div id="sessionPicker" style="display:none">
+            <div class="controls-row">
+                <select class="form-control" id="sessionMonth" onchange="searchSessions()" aria-label="Mois"></select>
+                <input class="form-control" type="text" id="sessionName" placeholder="Une partie du nom…" oninput="searchSessions()" aria-label="Nom de la session">
+            </div>
+            <div class="session-list" id="sessionList"></div>
+            <button class="btn btn-secondary btn-sm" id="sessionMore" onclick="moreSessions()">Afficher plus</button>
+        </div>
+        <div class="controls-row" id="freeFilters">
             <select class="form-control" id="filterLang" onchange="applyFilters()">
                 <option value="">Toutes les langues</option>
                 @foreach (\App\Models\Card::languageLabels() as $code => $label)
@@ -239,9 +271,7 @@
                    placeholder="N aléatoires" min="1">
             <button class="btn btn-primary btn-sm" onclick="applyFilters()">Afficher</button>
         </div>
-        <hr class="controls-sep">
-        <div class="controls-label">Actions</div>
-        <div class="controls-row">
+        <div class="controls-row" id="cardActions">
             <button class="btn btn-secondary btn-sm" onclick="revealAll()">👁 Tout révéler</button>
             <button class="btn btn-secondary btn-sm" onclick="hideAll()">🙈 Tout cacher</button>
             <button class="btn btn-secondary btn-sm" onclick="shuffleCards()">🔀 Mélanger</button>
@@ -262,10 +292,16 @@
     const API_URL    = '{{ route('cards.export') }}';
     const LANG_LABELS = @json(\App\Models\Card::languageLabels());
     const DB_NAME    = 'lbe_offline';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2; // 2 : ajout des sessions
     const STORE_NAME = 'cards';
+    const SESSION_STORE = 'learning_sessions';
+    const STATUS_LABELS = @json(\App\Models\LearningSession::statusLabels());
 
     let allCards     = [];
+    let allSessions  = [];
+    let currentId    = null;      // session en cours de révision
+    let mode         = 'free';    // 'session' ou 'free'
+    let sessionLimit = 10;
     let displayCards = [];
 
     function openDB() {
@@ -275,32 +311,125 @@
                 const db = e.target.result;
                 if (!db.objectStoreNames.contains(STORE_NAME))
                     db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                if (!db.objectStoreNames.contains(SESSION_STORE))
+                    db.createObjectStore(SESSION_STORE, { keyPath: 'id' });
             };
-            req.onsuccess = e => resolve(e.target.result);
+            req.onblocked = () => reject(new Error('fermez les autres onglets LBE, puis rechargez cette page.'));
+            req.onsuccess = e => {
+                const db = e.target.result;
+                db.onversionchange = () => db.close();
+                resolve(db);
+            };
             req.onerror   = e => reject(e.target.error);
         });
     }
 
-    async function saveCardsToDB(cards) {
+    // Fiches et sessions dans une seule transaction : tout est remplacé, ou rien.
+    async function saveToDB(cards, sessions) {
         const db = await openDB();
         return new Promise((resolve, reject) => {
-            const tx = db.transaction(STORE_NAME, 'readwrite');
-            const store = tx.objectStore(STORE_NAME);
-            store.clear();
-            cards.forEach(c => store.put(c));
-            tx.oncomplete = () => resolve();
-            tx.onerror    = e => reject(e.target.error);
+            const tx = db.transaction([STORE_NAME, SESSION_STORE], 'readwrite');
+            for (const [name, rows] of [[STORE_NAME, cards], [SESSION_STORE, sessions]]) {
+                const store = tx.objectStore(name);
+                store.clear();
+                rows.forEach(r => store.put(r));
+            }
+            tx.oncomplete = () => { db.close(); resolve(); };
+            tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
         });
     }
 
-    async function loadCardsFromDB() {
+    async function loadFromDB() {
         const db = await openDB();
         return new Promise((resolve, reject) => {
-            const tx  = db.transaction(STORE_NAME, 'readonly');
-            const req = tx.objectStore(STORE_NAME).getAll();
-            req.onsuccess = e => resolve(e.target.result);
-            req.onerror   = e => reject(e.target.error);
+            const tx       = db.transaction([STORE_NAME, SESSION_STORE], 'readonly');
+            const cards    = tx.objectStore(STORE_NAME).getAll();
+            const sessions = tx.objectStore(SESSION_STORE).getAll();
+            tx.oncomplete = () => { db.close(); resolve({ cards: cards.result, sessions: sessions.result }); };
+            tx.onerror    = () => { db.close(); reject(tx.error); };
         });
+    }
+
+    function setData(cards, sessions) {
+        allCards    = cards;
+        allSessions = sessions.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+        fillMonths();
+    }
+
+    // ── Sessions ────────────────────────────────────────────────
+    function show(id, visible) { document.getElementById(id).style.display = visible ? '' : 'none'; }
+
+    function setMode(newMode) {
+        mode      = newMode;
+        currentId = null;
+        refresh();
+    }
+
+    function refresh() {
+        const session = allSessions.find(s => s.id === currentId);
+        if (!session) currentId = null;
+        const picking = mode === 'session' && !session;
+
+        document.getElementById('modeSession').classList.toggle('active', mode === 'session');
+        document.getElementById('modeFree').classList.toggle('active', mode === 'free');
+        show('sessionPicker', picking);
+        show('currentSession', !!session);
+        show('freeFilters', mode === 'free');
+        show('cardActions', !picking);
+        show('statsBar', !picking);
+        show('cardsGrid', !picking);
+        document.getElementById('screen-empty').style.display = 'none';
+
+        if (picking) renderSessions();
+        else if (session) {
+            document.getElementById('currentSessionName').innerHTML = `<strong>${escapeHtml(session.name)}</strong> · ${sessionInfo(session)}`;
+            const ids = new Set(session.card_ids);
+            displayCards = allCards.filter(c => ids.has(c.id));
+            shuffleCards(false);
+        } else applyFilters();
+    }
+
+    function startSession(id) {
+        currentId = id;
+        refresh();
+        window.scrollTo(0, 0);
+    }
+
+    function monthLabel(month) {
+        const [y, m] = month.split('-').map(Number);
+        return new Date(y, m - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    }
+
+    function fillMonths() {
+        const select = document.getElementById('sessionMonth');
+        const chosen = select.value;
+        const counts = new Map();
+        allSessions.forEach(s => counts.set(s.date.slice(0, 7), (counts.get(s.date.slice(0, 7)) || 0) + 1));
+        select.innerHTML = '<option value="">Tous les mois</option>'
+            + [...counts].map(([m, n]) => `<option value="${m}">${monthLabel(m)} (${n})</option>`).join('');
+        select.value = counts.has(chosen) ? chosen : '';
+    }
+
+    function sessionInfo(session) {
+        const ids   = new Set(session.card_ids);
+        const langs = new Set(allCards.filter(c => ids.has(c.id)).map(c => c.language));
+        const names = Object.keys(LANG_LABELS).filter(l => langs.has(l)).map(l => LANG_LABELS[l]).join(', ');
+        return [session.date.split('-').reverse().join('/'), `${ids.size} fiche${ids.size > 1 ? 's' : ''}`, names,
+            STATUS_LABELS[session.status] || session.status].map(escapeHtml).join(' · ');
+    }
+
+    function searchSessions() { sessionLimit = 10; renderSessions(); }
+    function moreSessions()   { sessionLimit += 10; renderSessions(); }
+
+    function renderSessions() {
+        const month = document.getElementById('sessionMonth').value;
+        const name  = document.getElementById('sessionName').value.trim().toLowerCase();
+        const found = allSessions.filter(s => s.date.startsWith(month) && s.name.toLowerCase().includes(name));
+
+        document.getElementById('sessionList').innerHTML = found.slice(0, sessionLimit).map(s =>
+            `<button class="session-choice" onclick="startSession(${Number(s.id)})"><strong>${escapeHtml(s.name)}</strong><span>${sessionInfo(s)}</span></button>`
+        ).join('') || `<p>${allSessions.length ? 'Aucune session trouvée.' : 'Aucune session sur cet appareil. Créez-en une en ligne, puis appuyez sur ↻ Sync.'}</p>`;
+        show('sessionMore', found.length > sessionLimit);
     }
 
     async function syncFromServer() {
@@ -315,14 +444,16 @@
             if (resp.status === 401) throw new Error('connexion expirée. Reconnectez-vous, puis relancez Sync.');
             if (!resp.ok) throw new Error(`Erreur serveur : ${resp.status}`);
             const data = await resp.json();
-            await saveCardsToDB(data.cards);
-            allCards = data.cards;
-            applyFilters();
+            await saveToDB(data.cards, data.sessions);
+            const first = allSessions.length === 0;
+            setData(data.cards, data.sessions);
+            if (first && allSessions.length) mode = 'session';
+            refresh();
             showScreen('main');
             const syncDate = new Date().toLocaleString('fr-FR');
             localStorage.setItem('lbe_last_sync',  syncDate);
             localStorage.setItem('lbe_sync_count', data.count);
-            showAlert(`✓ ${data.count} fiches synchronisées (${syncDate})`, 'success');
+            showAlert(`✓ ${data.count} fiches et ${data.sessions.length} session(s) synchronisées (${syncDate})`, 'success');
             toast(`${data.count} fiches synchronisées`);
         } catch (err) {
             showAlert('Erreur lors de la synchronisation : ' + err.message, 'danger');
@@ -336,12 +467,13 @@
         window.addEventListener('online',  updateOnlineStatus);
         window.addEventListener('offline', updateOnlineStatus);
         try {
-            const cards = await loadCardsFromDB();
+            const { cards, sessions } = await loadFromDB();
             if (cards.length === 0) {
                 showScreen('nodata');
             } else {
-                allCards = cards;
-                applyFilters();
+                setData(cards, sessions);
+                mode = sessions.length ? 'session' : 'free';
+                refresh();
                 showScreen('main');
                 const lastSync = localStorage.getItem('lbe_last_sync');
                 const count    = localStorage.getItem('lbe_sync_count');
@@ -376,13 +508,13 @@
         renderCards();
     }
 
-    function shuffleCards() {
+    function shuffleCards(notify = true) {
         for (let i = displayCards.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [displayCards[i], displayCards[j]] = [displayCards[j], displayCards[i]];
         }
         renderCards();
-        toast('Fiches mélangées');
+        if (notify) toast('Fiches mélangées');
     }
 
     function renderCards() {
@@ -496,6 +628,7 @@
     function updateOnlineStatus() {
         const dot  = document.getElementById('statusDot');
         const text = document.getElementById('statusText');
+        document.getElementById('btnBack').style.display = navigator.onLine ? '' : 'none'; // le reste du site demande le réseau
         if (navigator.onLine) {
             dot.className    = 'status-dot online';
             text.textContent = 'En ligne';
@@ -511,6 +644,11 @@
     }
 
     document.addEventListener('DOMContentLoaded', init);
+
+    // Permet d'ouvrir et de recharger cette page sans réseau (public/sw.js)
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('{{ asset('sw.js') }}').catch(err => console.warn('Service worker :', err));
+    }
 </script>
 </body>
 </html>
