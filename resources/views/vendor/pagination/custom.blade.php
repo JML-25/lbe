@@ -1,9 +1,10 @@
+{{-- Boutons Livewire, et non des liens : changer de page garde les filtres et la sélection. --}}
 @if ($paginator->hasPages())
     <nav>
         @if ($paginator->onFirstPage())
             <span>&laquo;</span>
         @else
-            <a wire:navigate href="{{ $paginator->previousPageUrl() }}">&laquo;</a>
+            <button type="button" wire:click="previousPage" aria-label="Page précédente">&laquo;</button>
         @endif
 
         @foreach ($elements as $element)
@@ -15,14 +16,14 @@
                     @if ($page == $paginator->currentPage())
                         <span aria-current="page">{{ $page }}</span>
                     @else
-                        <a wire:navigate href="{{ $url }}">{{ $page }}</a>
+                        <button type="button" wire:click="gotoPage({{ $page }})">{{ $page }}</button>
                     @endif
                 @endforeach
             @endif
         @endforeach
 
         @if ($paginator->hasMorePages())
-            <a wire:navigate href="{{ $paginator->nextPageUrl() }}">&raquo;</a>
+            <button type="button" wire:click="nextPage" aria-label="Page suivante">&raquo;</button>
         @else
             <span>&raquo;</span>
         @endif

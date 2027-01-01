@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LanguageByExample{{ isset($title) ? ' — ' . $title : '' }}</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
     @livewireStyles
     <style>
         /* ── Menu hamburger (mobile uniquement) ─────────────────── */
@@ -96,6 +96,10 @@
         <a href="{{ route('cards.import') }}"
            class="{{ request()->routeIs('cards.import') ? 'active' : '' }}">
             Importer
+        </a>
+        <a href="{{ route('sessions.index') }}"
+           class="{{ request()->routeIs('sessions.*') ? 'active' : '' }}">
+            Sessions
         </a>
         <a href="{{ route('cards.review') }}"
            class="{{ request()->routeIs('cards.review') ? 'active' : '' }}">
