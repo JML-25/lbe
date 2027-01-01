@@ -51,7 +51,7 @@
                     <label for="per">Période</label>
                     <input id="per" type="text" wire:model="formPeriod" maxlength="8"
                            class="form-control {{ $errors->has('formPeriod') ? 'error' : '' }}"
-                           placeholder="ex : 2024">
+                           placeholder="AAMM, ex : 2605">
                     @if($errors->has('formPeriod'))
                         <span class="form-error">{{ $errors->first('formPeriod') }}</span>
                     @endif
