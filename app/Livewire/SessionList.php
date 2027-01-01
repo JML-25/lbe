@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\FiltersCards;
+use App\Livewire\Concerns\FindsSessions;
 use App\Models\Card;
 use App\Models\LearningSession;
 use Illuminate\Support\Facades\DB;
@@ -10,15 +11,9 @@ use Livewire\Component;
 
 class SessionList extends Component
 {
-    use FiltersCards;
+    use FiltersCards, FindsSessions;
 
-    private const STEP = 10;
-
-    // Recherche
-    public string $searchName   = '';
-    public string $searchMonth  = '';
     public string $searchStatus = '';
-    public int    $limit        = self::STEP;
 
     // Création : '' (fermée), 'manual' ou 'auto'
     public string $creating      = '';
@@ -27,21 +22,14 @@ class SessionList extends Component
 
     public ?int $deleteId = null;
 
-    public function updatedSearchName(): void   { $this->limit = self::STEP; }
-    public function updatedSearchMonth(): void  { $this->limit = self::STEP; }
-    public function updatedSearchStatus(): void { $this->limit = self::STEP; }
-    public function showMore(): void            { $this->limit += self::STEP; }
+    public function updatedSearchStatus(): void { $this->limit = 10; }
 
     public function render()
     {
-        $found  = LearningSession::query()->search($this->searchName, $this->searchMonth, $this->searchStatus);
         $filterErrors = $this->creating === 'auto' ? $this->cardFilterErrors() : [];
 
         return view('livewire.session-list', [
-            'total'        => (clone $found)->count(),
-            'sessions'     => $found->with('cards:id,language')->limit($this->limit)->get(),
-            'months'       => LearningSession::monthLabels(),
-            'statuses'     => LearningSession::statusLabels(),
+            ...$this->foundSessions(status: $this->searchStatus),
             'languages'    => Card::languageLabels(),
             'filterErrors' => $filterErrors,
             'matching'     => $this->creating === 'auto' && !$filterErrors ? $this->filteredCards()->count() : null,

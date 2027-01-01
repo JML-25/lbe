@@ -2,11 +2,18 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\FindsSessions;
 use App\Models\Card;
+use App\Models\LearningSession;
 use Livewire\Component;
 
 class CardReview extends Component
 {
+    use FindsSessions;
+
+    public string $mode        = 'session'; // 'session' ou 'free' (tirage libre)
+    public string $sessionName = '';        // session en cours de révision
+
     public string $selectedLanguage = '';
     public string $filterReference  = '';
     public string $filterPeriodFrom = '';
@@ -18,6 +25,12 @@ class CardReview extends Component
     public int   $currentIndex = 0;
     public bool  $flipped      = false;
     public bool  $showNote     = false;
+
+    public function mount(?int $session = null): void
+    {
+        if ($session) $this->startSession($session);
+        elseif (!LearningSession::has('cards')->exists()) $this->mode = 'free';
+    }
 
     public function render()
     {
@@ -31,7 +44,27 @@ class CardReview extends Component
             'card'       => $card,
             'totalCards' => count($this->cardIds),
             'currentNum' => $this->currentIndex + 1,
+            ...(!$this->reviewing && $this->mode === 'session' ? $this->foundSessions(LearningSession::has('cards')) : []),
         ]);
+    }
+
+    public function setMode(string $mode): void
+    {
+        $this->mode = $mode === 'free' ? 'free' : 'session';
+    }
+
+    public function startSession(int $id): void
+    {
+        $session = LearningSession::with('cards:id')->find($id);
+        $this->mode = 'session';
+
+        if (!$session || $session->cards->isEmpty()) {
+            session()->flash('reviewInfo', "Cette session est vide ou n'existe plus.");
+            return;
+        }
+
+        $this->sessionName = $session->name;
+        $this->begin($session->cards->pluck('id')->all());
     }
 
     public function startReview(): void
@@ -40,8 +73,7 @@ class CardReview extends Component
 
         $query = Card::where('language', $this->selectedLanguage);
         if ($this->filterReference)  $query->where('reference', 'like', '%' . $this->filterReference . '%');
-        if ($this->filterPeriodFrom) $query->where('period', '>=', $this->filterPeriodFrom);
-        if ($this->filterPeriodTo)   $query->where('period', '<=', $this->filterPeriodTo);
+        $query->inPeriod($this->filterPeriodFrom, $this->filterPeriodTo);
 
         $ids = $query->pluck('id')->toArray();
         $n   = (int) $this->randomCount;
@@ -58,6 +90,13 @@ class CardReview extends Component
             return;
         }
 
+        $this->sessionName = '';
+        $this->begin($ids);
+    }
+
+    private function begin(array $ids): void
+    {
+        shuffle($ids);
         $this->cardIds      = $ids;
         $this->currentIndex = 0;
         $this->flipped      = false;
@@ -89,6 +128,7 @@ class CardReview extends Component
     public function stopReview(): void
     {
         $this->reviewing    = false;
+        $this->sessionName  = '';
         $this->cardIds      = [];
         $this->currentIndex = 0;
         $this->flipped      = false;
