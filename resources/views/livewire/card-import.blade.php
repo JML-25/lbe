@@ -55,7 +55,7 @@
   }
 ]</pre>
                 <p style="font-size:0.82rem;color:var(--color-text-muted);margin-top:0.5rem;">
-                    Langues acceptées : <strong>english</strong>, <strong>german</strong>, <strong>spanish</strong>
+                    Langues acceptées : <strong>{{ implode(', ', \App\Models\Card::availableLanguages()) }}</strong>
                 </p>
             </details>
 

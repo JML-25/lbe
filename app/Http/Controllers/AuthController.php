@@ -13,11 +13,18 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        $login    = $request->input('login');
-        $password = $request->input('password');
+        $login            = (string) $request->string('login');
+        $password         = (string) $request->string('password');
+        $expectedLogin    = (string) config('app.auth_login');
+        $expectedPassword = (string) config('app.auth_password');
 
-        if ($login    === config('app.auth_login') &&
-            $password === config('app.auth_password')) {
+        // Un .env incomplet ne doit jamais ouvrir le site
+        $configured = $expectedLogin !== '' && $expectedPassword !== '';
+
+        if ($configured &&
+            hash_equals($expectedLogin, $login) &&
+            hash_equals($expectedPassword, $password)) {
+            $request->session()->regenerate();
             session(['authenticated' => true]);
             return redirect('/');
         }

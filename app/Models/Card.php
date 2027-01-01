@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Card extends Model
 {
@@ -16,15 +17,15 @@ class Card extends Model
     ];
 
     /**
-     * Langues disponibles dans l'application.
+     * Codes des langues, déduits de languageLabels().
      */
     public static function availableLanguages(): array
     {
-        return ['english', 'german', 'spanish'];
+        return array_keys(self::languageLabels());
     }
 
     /**
-     * Labels affichés pour chaque langue.
+     * Seule liste des langues de l'application : code => label affiché.
      */
     public static function languageLabels(): array
     {
@@ -32,6 +33,12 @@ class Card extends Model
             'english' => 'Anglais',
             'german'  => 'Allemand',
             'spanish' => 'Espagnol',
+            'greek'   => 'Grec ancien',
         ];
+    }
+
+    public function learningSessions(): BelongsToMany
+    {
+        return $this->belongsToMany(LearningSession::class);
     }
 }

@@ -229,9 +229,9 @@
         <div class="controls-row">
             <select class="form-control" id="filterLang" onchange="applyFilters()">
                 <option value="">Toutes les langues</option>
-                <option value="english">Anglais</option>
-                <option value="german">Allemand</option>
-                <option value="spanish">Espagnol</option>
+                @foreach (\App\Models\Card::languageLabels() as $code => $label)
+                    <option value="{{ $code }}">{{ $label }}</option>
+                @endforeach
             </select>
             <input class="form-control" type="text" id="filterRef"
                    placeholder="Référence…" oninput="applyFilters()">
@@ -259,7 +259,8 @@
 <div id="toast"></div>
 
 <script>
-    const API_URL    = '{{ url('/api/cards/export') }}';
+    const API_URL    = '{{ route('cards.export') }}';
+    const LANG_LABELS = @json(\App\Models\Card::languageLabels());
     const DB_NAME    = 'lbe_offline';
     const DB_VERSION = 1;
     const STORE_NAME = 'cards';
@@ -310,7 +311,8 @@
         const btn = document.getElementById('btnSync');
         btn.disabled = true; btn.textContent = '…';
         try {
-            const resp = await fetch(API_URL);
+            const resp = await fetch(API_URL, { headers: { 'Accept': 'application/json' } });
+            if (resp.status === 401) throw new Error('connexion expirée. Reconnectez-vous, puis relancez Sync.');
             if (!resp.ok) throw new Error(`Erreur serveur : ${resp.status}`);
             const data = await resp.json();
             await saveCardsToDB(data.cards);
@@ -397,12 +399,11 @@
         const shown = displayCards.length;
         const total = allCards.length;
         stats.innerHTML = `<strong>${shown}</strong> fiche${shown > 1 ? 's' : ''} affichée${shown > 1 ? 's' : ''} sur <strong>${total}</strong> en base`;
-        const langLabel = { english: 'Anglais', german: 'Allemand', spanish: 'Espagnol' };
         displayCards.forEach(card => {
             const el     = document.createElement('div');
             el.className = 'card-item';
             const hasNote = card.note && card.note.trim() !== '';
-            const label   = langLabel[card.language] || card.language;
+            const label   = LANG_LABELS[card.language] || card.language;
             el.innerHTML = `
                 <div class="card-header">
                     <div class="card-meta">
