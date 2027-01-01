@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Card;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -26,14 +27,17 @@ class CardManager extends Component
     public bool  $confirmDelete = false;
     public ?int  $deleteId      = null;
 
-    protected array $rules = [
-        'formLanguage'    => 'required|in:english,german,spanish',
-        'formFrench'      => 'required|string',
-        'formTranslation' => 'required|string',
-        'formNote'        => 'nullable|string',
-        'formReference'   => 'nullable|string|max:60',
-        'formPeriod'      => 'nullable|string|max:8',
-    ];
+    protected function rules(): array
+    {
+        return [
+            'formLanguage'    => ['required', Rule::in(Card::availableLanguages())],
+            'formFrench'      => 'required|string',
+            'formTranslation' => 'required|string',
+            'formNote'        => 'nullable|string',
+            'formReference'   => 'nullable|string|max:60',
+            'formPeriod'      => 'nullable|string|max:8',
+        ];
+    }
 
     public function updatingFilterLanguage(): void  { $this->resetPage(); }
     public function updatingFilterReference(): void { $this->resetPage(); }
